@@ -10,6 +10,7 @@ class LocationTrackingPackage : ReactPackage {
     listOf(
       LocationTrackingModule(reactContext),
       AppInfoModule(reactContext),
+      MockLocationModule(reactContext),
     )
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =

@@ -184,6 +184,12 @@ class LocationForegroundService : Service() {
   }
 
   private fun onLocationCaptured(location: Location) {
+    if (MockLocationModule.isMock(location)) {
+      // Never record a location coming from a fake GPS app.
+      Log.w(TAG, "Mock location detected; skipping capture")
+      updateNotification("Fake GPS detected - location not recorded")
+      return
+    }
     LocationStorage.enqueue(this, location.latitude, location.longitude)
     LocationStorage.markCaptured(this)
     Log.d(TAG, "Location captured: ${location.latitude}, ${location.longitude}")

@@ -36,6 +36,7 @@ import { Dropdown } from 'react-native-element-dropdown';
 import ActionSheet, { ActionSheetRef, FlatList as ActionSheetFlatList } from 'react-native-actions-sheet';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import useLocationHook from '../../api/hooks/uselocationhook';
+import { isPositionMocked } from '../../services/mockLocationService';
 import { startLiveLocationTracking, stopLiveLocationTracking } from '../../services/liveLocationService';
 import { getTourObjectivesApi, normalizeTourObjectives } from '../../api/query/TourPlanApi';
 import { useFocusEffect } from '@react-navigation/native';
@@ -188,7 +189,12 @@ const AttendanceScreen: React.FC<{ navigation: any; route: any }> = ({ navigatio
 
       Geolocation.getCurrentPosition(
         (pos) => {
-          console.log(pos, 'fasdfasdfasdfasdfasdfasdf')
+          if (isPositionMocked(pos)) {
+            setLocation(null);
+            setLocationError('Fake GPS detected. Please turn off mock location app.');
+            setLocationLoading(false);
+            return;
+          }
           setLocation({
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,

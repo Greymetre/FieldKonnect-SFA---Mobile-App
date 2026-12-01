@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import React
 import UserNotifications
@@ -67,5 +68,80 @@ class AppInfo: NSObject {
       "versionName": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0",
       "versionCode": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0",
     ]
+  }
+}
+
+/// Detects simulated locations (Xcode / 3uTools / iTools virtual location and
+/// similar spoofers) using CLLocationSourceInformation (iOS 15+).
+@objc(MockLocationDetector)
+class MockLocationDetector: NSObject, CLLocationManagerDelegate {
+  private var manager: CLLocationManager?
+  private var pending: [RCTPromiseResolveBlock] = []
+  private var timeoutWork: DispatchWorkItem?
+
+  @objc
+  static func requiresMainQueueSetup() -> Bool {
+    false
+  }
+
+  @objc(checkMockLocation:rejecter:)
+  func checkMockLocation(
+    resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.main.async {
+      let manager = self.manager ?? CLLocationManager()
+      manager.delegate = self
+      self.manager = manager
+
+      let status: CLAuthorizationStatus
+      if #available(iOS 14.0, *) {
+        status = manager.authorizationStatus
+      } else {
+        status = CLLocationManager.authorizationStatus()
+      }
+      guard status == .authorizedAlways || status == .authorizedWhenInUse else {
+        resolve(["isMock": false, "checked": false, "reason": "no_permission"])
+        return
+      }
+
+      self.pending.append(resolve)
+      if self.pending.count > 1 { return }
+
+      manager.desiredAccuracy = kCLLocationAccuracyBest
+      manager.requestLocation()
+
+      let work = DispatchWorkItem { [weak self] in
+        self?.finish(["isMock": false, "checked": false, "reason": "timeout"])
+      }
+      self.timeoutWork = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+    }
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    guard let location = locations.last else { return }
+    var isMock = false
+    if #available(iOS 15.0, *) {
+      isMock = location.sourceInformation?.isSimulatedBySoftware ?? false
+    }
+    finish([
+      "isMock": isMock,
+      "checked": true,
+      "latitude": location.coordinate.latitude,
+      "longitude": location.coordinate.longitude,
+    ])
+  }
+
+  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    finish(["isMock": false, "checked": false, "reason": error.localizedDescription])
+  }
+
+  private func finish(_ result: [String: Any]) {
+    timeoutWork?.cancel()
+    timeoutWork = nil
+    let callbacks = pending
+    pending = []
+    callbacks.forEach { $0(result) }
   }
 }

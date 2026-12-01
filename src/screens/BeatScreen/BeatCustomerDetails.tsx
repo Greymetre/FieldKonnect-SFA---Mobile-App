@@ -9,6 +9,7 @@ import { SearchSvgIcon } from '../../assets/svgs/HomePageSvgs';
 import CustomerCard from '../../components/atoms/CustomerCard';
 import { useMutateCustomerListApi, useMutateSecondaryCustListApi } from '../../api/query/CustomerApi';
 import Geolocation from '@react-native-community/geolocation';
+import { isPositionMocked } from '../../services/mockLocationService'
 import Toast from 'react-native-toast-message';
 import store from '../../components/redux/Store';
 import axios from 'axios';
@@ -144,6 +145,10 @@ const BeatCustomerDetails = ({ route }: any) => {
     const getCurrentLocation = () => {
         Geolocation.getCurrentPosition(
             (position) => {
+                if (isPositionMocked(position)) {
+                    setLocationError('Fake GPS detected')
+                    return
+                }
                 setCurrentLat(position.coords.latitude)
                 setCurrentLng(position.coords.longitude)
                 setLocationError(null)

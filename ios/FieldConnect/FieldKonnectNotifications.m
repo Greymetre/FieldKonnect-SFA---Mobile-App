@@ -16,3 +16,11 @@ RCT_EXTERN_METHOD(showNotification:
 
 @interface RCT_EXTERN_MODULE(AppInfo, NSObject)
 @end
+
+@interface RCT_EXTERN_MODULE(MockLocationDetector, NSObject)
+
+RCT_EXTERN_METHOD(checkMockLocation:
+                  (RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
+@end
