@@ -47,6 +47,8 @@ import OpportunityList from '../screens/LeadKonnect/OpportunityList';
 import CallHistory from '../screens/LeadKonnect/CallHistory';
 import CallDetails from '../screens/LeadKonnect/CallDetails';
 import DraftApprovals from '../screens/LeadKonnect/DraftApprovals';
+import LeadDashboard from '../screens/LeadKonnect/LeadDashboard';
+import LeadTasks from '../screens/LeadKonnect/LeadTasks';
 import Documents from '../screens/Documents';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -222,6 +224,14 @@ const Routes = () => {
         <Stack.Screen name='CreateLead' component={CreateLead} options={{
           headerShown: true,
           title: 'Add New Lead'
+        }} />
+        <Stack.Screen name='LeadDashboard' component={LeadDashboard} options={{
+          headerShown: true,
+          title: 'Lead Dashboard'
+        }} />
+        <Stack.Screen name='LeadTasks' component={LeadTasks} options={{
+          headerShown: true,
+          title: 'Lead Tasks'
         }} />
         <Stack.Screen name='DraftApprovals' component={DraftApprovals} options={{
           headerShown: true,

@@ -5,7 +5,7 @@ import { Dropdown } from 'react-native-element-dropdown';
 import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { PlusAddIcon } from '../../assets/svgs/SvgsFile';
-import { getDraftApprovalsApi, getLeadDetailsApi, getLeadsApi, getLeadStatusSourceApi, updateLeadStatusApi } from '../../api/query/LeadApi';
+import { getDraftApprovalsApi, getLeadDetailsApi, getLeadsApi, getLeadStatusSourceApi, getLeadTaskListApi, updateLeadStatusApi } from '../../api/query/LeadApi';
 import AppText from '../../components/AppText/AppText';
 import CustomerCalendar from '../../components/CustomCalendar/CalendarPopupView';
 import LeadActivityModal from './LeadActivityModal';
@@ -99,6 +99,10 @@ const LeadKonnect = ({ navigation }: any) => {
 
   // Drafts waiting for this user's approval (Email + LinkedIn), shown on the header button.
   const [pendingDrafts, setPendingDrafts] = useState(0);
+  // Unfinished lead tasks assigned to this user.
+  const [myOpenTasks, setMyOpenTasks] = useState(0);
+  // CRM "lead_dashboard" permission.
+  const [canViewDashboard, setCanViewDashboard] = useState(false);
   useFocusEffect(useCallback(() => {
     getDraftApprovalsApi({ type: 'email' })
       .then(response => {
@@ -106,12 +110,31 @@ const LeadKonnect = ({ navigation }: any) => {
         setPendingDrafts(Number(counts.email || 0) + Number(counts.linkedin || 0));
       })
       .catch(() => setPendingDrafts(0));
+    getLeadTaskListApi({ scope: 'mine', page_size: 1 })
+      .then(response => {
+        const taskCounts = response?.data?.counts || {};
+        setMyOpenTasks(Number(taskCounts.pending || 0) + Number(taskCounts.open || 0) + Number(taskCounts.in_progress || 0));
+      })
+      .catch(() => setMyOpenTasks(0));
   }, []));
 
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
         <View style={styles.headerButtons}>
+          {canViewDashboard ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Open lead dashboard" style={styles.headerCallButton} onPress={() => navigation.navigate('LeadDashboard')}>
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                <Path d="M4 20h16M7 16v-5M12 16V5M17 16V9" stroke={colors.blue} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="Open lead tasks" style={styles.headerCallButton} onPress={() => navigation.navigate('LeadTasks')}>
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8" stroke={colors.blue} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+            {myOpenTasks > 0 ? <View style={styles.headerBadge}><AppText size={10} color="white" family="InterBold">{myOpenTasks > 99 ? '99+' : myOpenTasks}</AppText></View> : null}
+          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Open draft approval" style={styles.headerCallButton} onPress={() => navigation.navigate('DraftApprovals')}>
             <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
               <Path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" stroke={colors.blue} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
@@ -128,7 +151,7 @@ const LeadKonnect = ({ navigation }: any) => {
         </View>
       ),
     });
-  }, [canUsePlivoCalling, navigation, pendingDrafts]);
+  }, [canUsePlivoCalling, canViewDashboard, myOpenTasks, navigation, pendingDrafts]);
 
 
   useEffect(() => {
@@ -143,6 +166,7 @@ const LeadKonnect = ({ navigation }: any) => {
       setSources(data?.source || []);
       setDesignations(data?.designations || []);
       setLeadStatuses(data?.status || []);
+      setCanViewDashboard(Boolean(data?.can_view_dashboard));
     }).catch(error => console.log('Lead filter options error:', error?.response || error));
   }, []);
 
@@ -706,8 +730,8 @@ const LeadListIcon = ({ type, size = 21, color = colors.blue }: any) => {
 };
 
 const styles = StyleSheet.create({
-  headerCallButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#EDF3FF', alignItems: 'center', justifyContent: 'center' },
-  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerCallButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#EDF3FF', alignItems: 'center', justifyContent: 'center' },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   headerBadge: { position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#E5484D', alignItems: 'center', justifyContent: 'center' },
   numberChoiceCard: { width: '100%', maxWidth: 380, borderRadius: 22, backgroundColor: 'white', padding: 18, gap: 10 },
   numberChoiceHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },

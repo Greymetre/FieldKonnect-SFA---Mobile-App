@@ -100,7 +100,7 @@ const CallDetails = ({ route, navigation }: any) => {
     { text: 'Regenerate', onPress: () => startTranscript(true) },
   ]);
 
-  const customerName = shown(lead?.contact_name || lead?.contact?.name || call?.customer_name, 'Unknown customer');
+  const customerName = shown(call?.customer_name || lead?.contact_name || lead?.contact?.name, 'Unknown customer');
   const companyName = shown(lead?.company_name || lead?.name || call?.company_name, 'Unknown firm');
   const phone = shown(lead?.phone_number || lead?.contact?.phone_number || call?.number);
   const initial = customerName.split(/\s+/).map((part: string) => part[0]).join('').slice(0, 2).toUpperCase();
@@ -140,6 +140,7 @@ const CallDetails = ({ route, navigation }: any) => {
           </Section>
 
           <Section title="Call Information">
+            {call?.agent_name ? <DetailRow label="Agent" value={call.agent_name} /> : null}
             <DetailRow label="Call Direction" value={call?.direction === 'inbound' ? 'Inbound' : 'Outbound'} />
             <DetailRow label="Call Date & Time" value={dateLabel(call?.started_at)} />
             <DetailRow label="Call Status" value={call?.connected ? 'Connected' : 'Not Connected'} valueColor={call?.connected ? '#07865E' : '#C73C52'} />

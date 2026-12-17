@@ -1,21 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { approveLeadDraftApi, getDraftApprovalsApi, sendDraftFeedbackApi } from '../../api/query/LeadApi';
+import { approveLeadDraftApi, getDraftApprovalsApi, rejectLeadDraftApi, sendDraftFeedbackApi } from '../../api/query/LeadApi';
 import AppText from '../../components/AppText/AppText';
 import { colors } from '../../utils/Colors';
 import { fonts } from '../../utils/typography';
 import { apiErrorMessage } from './usePlivoCall';
 
 type DraftType = 'email' | 'linkedin';
-type DraftState = 'pending' | 'changes' | 'approved';
+type DraftState = 'pending' | 'changes' | 'approved' | 'rejected';
 
-const STATE_LABELS: Record<DraftState, string> = { pending: 'Pending', changes: 'Feedback sent', approved: 'Approved' };
+const STATE_LABELS: Record<DraftState, string> = { pending: 'Pending', changes: 'Feedback sent', approved: 'Approved', rejected: 'Rejected' };
 
 /**
  * Lead Management > Draft Approval, like the CRM: Email and LinkedIn drafts sent
  * to the signed-in user (all drafts for users with the draft_approval
- * permission). The approver can edit the text and approve in one step.
+ * permission). The approver can edit the text and approve in one step, send
+ * feedback so the agent fixes it, or reject it (final) with a reason.
  */
 const DraftApprovals = ({ navigation }: any) => {
   const [type, setType] = useState<DraftType>('email');
@@ -33,6 +34,8 @@ const DraftApprovals = ({ navigation }: any) => {
   const [reviewText, setReviewText] = useState('');
   const [approving, setApproving] = useState(false);
   const [feedbackFor, setFeedbackFor] = useState<any>(null);
+  // The same popup sends feedback or rejects the draft.
+  const [rejecting, setRejecting] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackError, setFeedbackError] = useState('');
   const [sendingFeedback, setSendingFeedback] = useState(false);
@@ -87,7 +90,8 @@ const DraftApprovals = ({ navigation }: any) => {
     }
   };
 
-  const openFeedback = (draft: any) => {
+  const openFeedback = (draft: any, reject = false) => {
+    setRejecting(reject);
     setFeedbackFor(draft);
     setFeedbackText('');
     setFeedbackError('');
@@ -96,14 +100,15 @@ const DraftApprovals = ({ navigation }: any) => {
   // The draft goes back to the agent, who edits it and sends it for approval again.
   const sendFeedback = async () => {
     if (!feedbackFor) return;
-    if (!feedbackText.trim()) return setFeedbackError('Please write what should be changed.');
+    if (!feedbackText.trim()) return setFeedbackError(rejecting ? 'Please write why the draft is rejected.' : 'Please write what should be changed.');
     try {
       setSendingFeedback(true);
-      await sendDraftFeedbackApi(feedbackFor.id, feedbackText.trim());
+      if (rejecting) await rejectLeadDraftApi(feedbackFor.id, feedbackText.trim());
+      else await sendDraftFeedbackApi(feedbackFor.id, feedbackText.trim());
       setFeedbackFor(null);
       load(1);
     } catch (requestError: any) {
-      setFeedbackError(apiErrorMessage(requestError, 'Unable to send the feedback.'));
+      setFeedbackError(apiErrorMessage(requestError, rejecting ? 'Unable to reject the draft.' : 'Unable to send the feedback.'));
     } finally {
       setSendingFeedback(false);
     }
@@ -122,15 +127,21 @@ const DraftApprovals = ({ navigation }: any) => {
             {[item.external_lead_id ? `Lead ID ${item.external_lead_id}` : null, `By ${item.created_by || '—'}`, item.created_at].filter(Boolean).join(' · ')}
           </AppText>
         </View>
-        <View style={[styles.badge, item.approved ? styles.badgeGood : item.state === 'changes_requested' ? styles.badgeChanges : styles.badgeWarn]}>
-          <AppText size={11} color={item.approved ? '#047857' : item.state === 'changes_requested' ? '#C2410C' : '#B45309'} family="InterBold">
-            {item.approved ? 'Approved' : item.state === 'changes_requested' ? 'Feedback sent' : 'Pending'}
+        <View style={[styles.badge, item.approved ? styles.badgeGood : item.rejected ? styles.badgeRejected : item.state === 'changes_requested' ? styles.badgeChanges : styles.badgeWarn]}>
+          <AppText size={11} color={item.approved ? '#047857' : item.rejected ? '#B42318' : item.state === 'changes_requested' ? '#C2410C' : '#B45309'} family="InterBold">
+            {item.approved ? 'Approved' : item.rejected ? 'Rejected' : item.state === 'changes_requested' ? 'Feedback sent' : 'Pending'}
           </AppText>
         </View>
       </View>
       {item.contact_name ? <AppText size={12.5} color="#0369A1" family="InterSemiBold" style={{ marginTop: 6 }}>For {item.contact_name}{item.contact_title ? ` · ${item.contact_title}` : ''}</AppText> : null}
       <AppText size={13.5} color="#30384A" family="InterRegular" numLines={6} style={styles.note}>{item.note}</AppText>
-      {lastFeedback(item) && !item.approved ? (
+      {item.rejected && item.rejection_reason ? (
+        <View style={[styles.feedbackBox, styles.rejectBox]}>
+          <AppText size={12} color="#B42318" family="InterBold">Reason for rejection</AppText>
+          <AppText size={12.5} color="#30384A" family="InterRegular" style={{ marginTop: 3 }}>{item.rejection_reason}</AppText>
+        </View>
+      ) : null}
+      {lastFeedback(item) && !item.approved && !item.rejected ? (
         <View style={[styles.feedbackBox, item.state === 'changes_requested' && styles.feedbackBoxOpen]}>
           <AppText size={12} color={item.state === 'changes_requested' ? '#C2410C' : '#5B6478'} family="InterBold">
             {item.state === 'changes_requested' ? 'Your feedback · waiting for the agent' : `Updated after feedback (${item.feedbacks.length})`}
@@ -138,10 +149,15 @@ const DraftApprovals = ({ navigation }: any) => {
           <AppText size={12.5} color="#30384A" family="InterRegular" style={{ marginTop: 3 }} numLines={3}>{lastFeedback(item).text}</AppText>
         </View>
       ) : null}
+      <AppText size={12} color="#5B6478" family="InterMedium" numLines={1}>
+          {item.approved ? `Approved by ${item.approved_by || '—'} · ${item.approved_at}` : item.rejected ? `Rejected by ${item.rejected_by || '—'} · ${item.rejected_at || ''}` : `Sent to ${item.approver || 'you'}`}
+      </AppText>
       <View style={styles.cardBottom}>
-        <AppText size={12} color="#5B6478" family="InterMedium" style={{ flex: 1 }} numLines={1}>
-          {item.approved ? `Approved by ${item.approved_by || '—'} · ${item.approved_at}` : `Sent to ${item.approver || 'you'}`}
-        </AppText>
+        {item.can_reject ? (
+          <Pressable style={styles.rejectButton} onPress={() => openFeedback(item, true)}>
+            <AppText size={13} color="#B42318" family="InterBold">Reject</AppText>
+          </Pressable>
+        ) : null}
         {item.can_approve && item.state !== 'changes_requested' ? (
           <Pressable style={styles.feedbackButton} onPress={() => openFeedback(item)}>
             <AppText size={13} color="#C2410C" family="InterBold">Feedback</AppText>
@@ -166,12 +182,16 @@ const DraftApprovals = ({ navigation }: any) => {
           </Pressable>
         ))}
       </View>
-      <View style={styles.filterRow}>
-        {(['pending', 'changes', 'approved'] as DraftState[]).map(key => (
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+        {(['pending', 'changes', 'approved', 'rejected'] as DraftState[]).map(key => (
           <Pressable key={key} style={[styles.segment, state === key && styles.segmentActive]} onPress={() => setState(key)}>
             <AppText size={12.5} color={state === key ? colors.blue : '#687086'} family="InterBold">{STATE_LABELS[key]}</AppText>
           </Pressable>
         ))}
+        </ScrollView>
+      </View>
+      <View style={styles.filterRow}>
         <TextInput value={search} onChangeText={setSearch} placeholder="Search company or text" placeholderTextColor="#98A2B3" style={styles.search} />
       </View>
 
@@ -185,7 +205,7 @@ const DraftApprovals = ({ navigation }: any) => {
         onEndReached={() => { if (!loading && page < lastPage) load(page + 1); }}
         ListEmptyComponent={loading ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : (
           <AppText size={14} color="#8991A3" family="InterMedium" align="center" style={{ marginTop: 40 }}>
-            {error || (state === 'pending' ? 'No drafts are waiting for your approval.' : state === 'changes' ? 'No drafts are waiting for changes.' : 'No approved drafts yet.')}
+            {error || (state === 'pending' ? 'No drafts are waiting for your approval.' : state === 'changes' ? 'No drafts are waiting for changes.' : state === 'rejected' ? 'No rejected drafts.' : 'No approved drafts yet.')}
           </AppText>
         )}
         ListFooterComponent={loading && items.length ? <ActivityIndicator color={colors.blue} style={{ marginVertical: 16 }} /> : null}
@@ -212,7 +232,7 @@ const DraftApprovals = ({ navigation }: any) => {
       <Modal visible={Boolean(feedbackFor)} transparent animationType="fade" statusBarTranslucent onRequestClose={() => !sendingFeedback && setFeedbackFor(null)}>
         <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.modalCard}>
-            <AppText size={18} color="#202432" family="InterBold">Send feedback</AppText>
+            <AppText size={18} color="#202432" family="InterBold">{rejecting ? 'Reject draft' : 'Send feedback'}</AppText>
             <AppText size={12.5} color="#687086" family="InterRegular" style={{ marginTop: 4 }} numLines={2}>
               {feedbackFor?.company_name}{feedbackFor?.contact_name ? ` · for ${feedbackFor.contact_name}` : ''} · by {feedbackFor?.created_by}
             </AppText>
@@ -222,15 +242,15 @@ const DraftApprovals = ({ navigation }: any) => {
                 <AppText size={11} color="#8991A3" family="InterMedium" style={{ marginTop: 3 }}>{entry.by} · {entry.at}</AppText>
               </View>
             ))}
-            <TextInput value={feedbackText} onChangeText={value => { setFeedbackText(value); setFeedbackError(''); }} placeholder="What should the agent change?" placeholderTextColor="#98A2B3" multiline maxLength={2000} textAlignVertical="top" style={[styles.textArea, { minHeight: 120 }]} />
+            <TextInput value={feedbackText} onChangeText={value => { setFeedbackText(value); setFeedbackError(''); }} placeholder={rejecting ? 'Reason for rejection (the agent will see this)' : 'What should the agent change?'} placeholderTextColor="#98A2B3" multiline maxLength={2000} textAlignVertical="top" style={[styles.textArea, { minHeight: 120 }]} />
             {feedbackError ? <AppText size={12.5} color="#B42318" family="InterMedium" style={{ marginTop: 6 }}>{feedbackError}</AppText> : null}
-            <AppText size={12} color="#7E8799" family="InterRegular" style={{ marginTop: 6 }}>The draft goes back to the agent. They edit it and send it to you again.</AppText>
+            <AppText size={12} color="#7E8799" family="InterRegular" style={{ marginTop: 6 }}>{rejecting ? 'This is final: the agent can no longer edit this draft.' : 'The draft goes back to the agent. They edit it and send it to you again.'}</AppText>
             <View style={styles.modalActions}>
               <Pressable style={styles.secondaryButton} disabled={sendingFeedback} onPress={() => setFeedbackFor(null)}>
                 <AppText size={13.5} color={colors.blue} family="InterBold">Cancel</AppText>
               </Pressable>
-              <Pressable style={[styles.primaryButton, sendingFeedback && { opacity: 0.6 }]} disabled={sendingFeedback} onPress={sendFeedback}>
-                {sendingFeedback ? <ActivityIndicator size="small" color="white" /> : <AppText size={13.5} color="white" family="InterBold">Send to agent</AppText>}
+              <Pressable style={[styles.primaryButton, rejecting && styles.rejectConfirm, sendingFeedback && { opacity: 0.6 }]} disabled={sendingFeedback} onPress={sendFeedback}>
+                {sendingFeedback ? <ActivityIndicator size="small" color="white" /> : <AppText size={13.5} color="white" family="InterBold">{rejecting ? 'Reject draft' : 'Send to agent'}</AppText>}
               </Pressable>
             </View>
           </View>
@@ -257,13 +277,17 @@ const styles = StyleSheet.create({
   badge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 11 },
   badgeGood: { backgroundColor: '#D1FAE5' },
   badgeWarn: { backgroundColor: '#FEF3C7' },
+  badgeRejected: { backgroundColor: '#FEE4E2' },
   badgeChanges: { backgroundColor: '#FFEDD5' },
   feedbackBox: { marginBottom: 10, padding: 9, borderRadius: 10, borderLeftWidth: 3, borderLeftColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
   feedbackBoxOpen: { borderLeftColor: '#F97316', backgroundColor: '#FFF7ED' },
+  rejectBox: { borderLeftColor: '#EF4444', backgroundColor: '#FEF3F2' },
+  rejectButton: { minHeight: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: '#FDA29B', backgroundColor: '#FEF3F2', alignItems: 'center', justifyContent: 'center' },
+  rejectConfirm: { backgroundColor: '#D92D20' },
   feedbackButton: { minHeight: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: '#FDBA74', backgroundColor: '#FFF7ED', alignItems: 'center', justifyContent: 'center' },
   historyItem: { marginTop: 10, padding: 9, borderRadius: 10, backgroundColor: '#F4F6FA' },
   note: { marginVertical: 10, lineHeight: 19 },
-  cardBottom: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardBottom: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 10 },
   primaryButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: 10, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' },
   secondaryButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: 10, backgroundColor: '#EEF3FF', alignItems: 'center', justifyContent: 'center' },
   backdrop: { flex: 1, backgroundColor: 'rgba(13, 25, 48, 0.6)', justifyContent: 'center', padding: 18 },

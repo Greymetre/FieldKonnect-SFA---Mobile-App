@@ -400,14 +400,20 @@ export const DraftsCard = ({ type, flow, leadId, onChanged }: { type: 'email' | 
         <View key={draft.id} style={[styles.draftRow, index > 0 && styles.rowDivider]}>
           <View style={styles.draftTop}>
             <Badge
-              label={draft.approved ? 'Approved' : draft.state === 'changes_requested' ? 'Changes requested' : 'Pending approval'}
-              tone={draft.approved ? ['#047857', '#D1FAE5'] : draft.state === 'changes_requested' ? ['#C2410C', '#FFEDD5'] : ['#B45309', '#FEF3C7']}
+              label={draft.approved ? 'Approved' : draft.rejected ? 'Rejected' : draft.state === 'changes_requested' ? 'Changes requested' : 'Pending approval'}
+              tone={draft.approved ? ['#047857', '#D1FAE5'] : draft.rejected ? ['#B42318', '#FEE4E2'] : draft.state === 'changes_requested' ? ['#C2410C', '#FFEDD5'] : ['#B45309', '#FEF3C7']}
             />
             <AppText size={11.5} color="#8991A3" family="InterMedium" style={{ flex: 1, textAlign: 'right' }} numLines={1}>{draft.created_by} · {draft.created_at}</AppText>
           </View>
           {draft.contact_name ? <AppText size={12.5} color="#0369A1" family="InterSemiBold" style={styles.contactMeta}>For {draft.contact_name}{draft.contact_title ? ` · ${draft.contact_title}` : ''}</AppText> : null}
           <AppText size={13.5} color="#30384A" family="InterRegular" style={styles.draftText} numLines={6}>{draft.note}</AppText>
-          {!draft.approved && draft.feedbacks?.length ? (
+          {draft.rejected && draft.rejection_reason ? (
+            <View style={[styles.feedbackBox, { borderLeftColor: '#EF4444', backgroundColor: '#FEF3F2' }]}>
+              <AppText size={12} color="#B42318" family="InterBold">Reason for rejection</AppText>
+              <AppText size={13} color="#30384A" family="InterRegular" style={styles.contactMeta}>{draft.rejection_reason}</AppText>
+            </View>
+          ) : null}
+          {!draft.approved && !draft.rejected && draft.feedbacks?.length ? (
             <View style={[styles.feedbackBox, draft.state === 'changes_requested' && styles.feedbackBoxOpen]}>
               <AppText size={12} color={draft.state === 'changes_requested' ? '#C2410C' : '#5B6478'} family="InterBold">
                 Feedback from {draft.feedbacks[draft.feedbacks.length - 1].by || 'approver'} · {draft.feedbacks[draft.feedbacks.length - 1].at}
@@ -419,12 +425,12 @@ export const DraftsCard = ({ type, flow, leadId, onChanged }: { type: 'email' | 
             </View>
           ) : null}
           <AppText size={12} color="#5B6478" family="InterMedium">
-            {draft.approved ? `Approved by ${draft.approved_by || '—'} · ${draft.approved_at}` : `Waiting for ${draft.approver || 'approver'}`}
+            {draft.approved ? `Approved by ${draft.approved_by || '—'} · ${draft.approved_at}` : draft.rejected ? `Rejected by ${draft.rejected_by || '—'} · ${draft.rejected_at || ''}` : `Waiting for ${draft.approver || 'approver'}`}
           </AppText>
           <View style={styles.draftActions}>
             {draft.approved ? <SmallButton primary label={type === 'email' ? 'Send email' : 'Send message'} onPress={() => startSend(draft)} /> : null}
             {draft.can_edit ? <SmallButton primary={draft.state === 'changes_requested'} label={draft.state === 'changes_requested' ? 'Edit as per feedback' : 'Edit'} onPress={() => { setError(''); setEditor({ id: draft.id, note: draft.note, approverId: draft.approver_id, contactId: draft.contact_id || defaultContactId, feedback: draft.state === 'changes_requested' ? draft.feedbacks?.[draft.feedbacks.length - 1]?.text : undefined }); }} /> : null}
-            {draft.can_edit ? <SmallButton danger label="Delete" onPress={() => remove(draft)} /> : null}
+            {draft.can_edit || (draft.rejected && draft.can_delete) ? <SmallButton danger label="Delete" onPress={() => remove(draft)} /> : null}
           </View>
         </View>
       )) : <Empty text={type === 'email' ? 'No email drafts yet.' : 'No LinkedIn drafts yet.'} />}

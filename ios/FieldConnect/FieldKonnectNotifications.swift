@@ -121,16 +121,25 @@ class MockLocationDetector: NSObject, CLLocationManagerDelegate {
 
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard let location = locations.last else { return }
-    var isMock = false
-    if #available(iOS 15.0, *) {
-      isMock = location.sourceInformation?.isSimulatedBySoftware ?? false
-    }
     finish([
-      "isMock": isMock,
+      "isMock": isSimulated(location),
       "checked": true,
       "latitude": location.coordinate.latitude,
       "longitude": location.coordinate.longitude,
     ])
+  }
+
+  private func isSimulated(_ location: CLLocation) -> Bool {
+    #if targetEnvironment(simulator)
+    // Every location on the iOS Simulator is software-simulated, so the check
+    // would always block the app there. Real devices are still checked.
+    return false
+    #else
+    if #available(iOS 15.0, *) {
+      return location.sourceInformation?.isSimulatedBySoftware ?? false
+    }
+    return false
+    #endif
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

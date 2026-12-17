@@ -26,13 +26,19 @@ const dateLabel = (value?: string) => value
 const apiDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const shortDate = (date: Date) => date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
-const DIRECTION_FILTERS = [['', 'All Calls'], ['outbound', 'Outbound'], ['inbound', 'Inbound']];
-const STATUS_FILTERS = [['all', 'All'], ['connected', 'Connected'], ['not_connected', 'Not Connected']];
+/** Y-m-d route param as a local date. */
+const paramDate = (value?: string) => (value ? new Date(`${value}T00:00:00`) : null);
 
-const CallHistory = ({ navigation }: any) => {
+const DIRECTION_FILTERS = [['', 'All Calls'], ['outbound', 'Outbound'], ['inbound', 'Inbound']];
+const STATUS_FILTERS = [['all', 'All'], ['connected', 'Connected'], ['not_connected', 'Missed'], ['no_remark', 'No Remark']];
+
+const CallHistory = ({ navigation, route }: any) => {
+  // Filters set by the Lead Dashboard cards.
+  const initial = route?.params || {};
+  const [agent, setAgent] = useState<{ id: any; name: string } | null>(initial.userId ? { id: initial.userId, name: initial.userName || 'Selected agent' } : null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'connected' | 'not_connected'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'connected' | 'not_connected' | 'no_remark'>(initial.status || 'all');
   const [direction, setDirection] = useState<'' | 'outbound' | 'inbound'>('');
   const [logs, setLogs] = useState<any[]>([]);
   const [summary, setSummary] = useState({ attempts: 0, connected: 0, not_connected: 0, duration: 0 });
@@ -42,8 +48,8 @@ const CallHistory = ({ navigation }: any) => {
   const [hasMore, setHasMore] = useState(false);
   const [total, setTotal] = useState(0);
   const requestRef = useRef(0);
-  const [startDate, setStartDate] = useState<Date | null>(null);
-  const [endDate, setEndDate] = useState<Date | null>(null);
+  const [startDate, setStartDate] = useState<Date | null>(() => paramDate(initial.startDate));
+  const [endDate, setEndDate] = useState<Date | null>(() => paramDate(initial.endDate));
   const [showDates, setShowDates] = useState(false);
   const [draftStart, setDraftStart] = useState<Date | null>(null);
   const [draftEnd, setDraftEnd] = useState<Date | null>(null);
@@ -62,6 +68,7 @@ const CallHistory = ({ navigation }: any) => {
       if (firstPage) setLoading(true); else setLoadingMore(true);
       const params: Record<string, any> = { period: 'all', search: debouncedSearch, page: pageToLoad, page_size: PAGE_SIZE };
       if (direction) params.direction = direction;
+      if (agent) params.user_id = agent.id;
       if (statusFilter !== 'all') params.status = statusFilter;
       if (startDate && endDate) {
         params.start_date = apiDate(startDate);
@@ -87,7 +94,7 @@ const CallHistory = ({ navigation }: any) => {
         setLoadingMore(false);
       }
     }
-  }, [debouncedSearch, direction, endDate, startDate, statusFilter]);
+  }, [agent, debouncedSearch, direction, endDate, startDate, statusFilter]);
 
   useFocusEffect(useCallback(() => { loadHistory(1); }, [loadHistory]));
 
@@ -141,6 +148,10 @@ const CallHistory = ({ navigation }: any) => {
           </View>
         </View>
 
+        {item.agent_name ? (
+          <AppText size={12} color="#75819A" family="InterMedium" numLines={1} style={styles.agentName}>Agent: {item.agent_name}</AppText>
+        ) : null}
+
         {item.remark ? (
           <View style={styles.remarkBox}>
             <AppText size={13} color="#52617C" family="InterMedium" lineHeight={19}>{item.remark}</AppText>
@@ -175,7 +186,7 @@ const CallHistory = ({ navigation }: any) => {
 
         <View style={styles.searchBox}>
           <CallIcon type="search" color="#75819A" />
-          <TextInput value={search} onChangeText={setSearch} placeholder="Search by name, company or number" placeholderTextColor="#8B95A9" style={styles.searchInput} />
+          <TextInput value={search} onChangeText={setSearch} placeholder="Search by name, company, agent or number" placeholderTextColor="#8B95A9" style={styles.searchInput} />
           {search ? <Pressable hitSlop={8} onPress={() => setSearch('')}><AppText size={18} color="#8B95A9">×</AppText></Pressable> : null}
         </View>
 
@@ -188,6 +199,13 @@ const CallHistory = ({ navigation }: any) => {
             <Pressable hitSlop={8} onPress={() => applyDates(null, null)}><AppText size={12} color={colors.blue} family="InterBold">Clear</AppText></Pressable>
           ) : <AppText size={16} color="#8B95A9">›</AppText>}
         </Pressable>
+
+        {agent ? (
+          <Pressable style={[styles.dateButton, styles.dateButtonActive]} onPress={() => setAgent(null)}>
+            <AppText size={13} color="#15213A" family="InterSemiBold" numLines={1} style={{ flex: 1 }}>Agent: {agent.name}</AppText>
+            <AppText size={12} color={colors.blue} family="InterBold">Clear</AppText>
+          </Pressable>
+        ) : null}
 
         <Segmented options={DIRECTION_FILTERS} value={direction} onChange={setDirection} />
         <Segmented options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
@@ -308,6 +326,7 @@ const styles = StyleSheet.create({
   metaPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F3F6FB' },
   directionPill: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#EAF1FD' },
   directionPillInbound: { backgroundColor: '#F1EAFE' },
+  agentName: { marginTop: 10 },
   remarkBox: { marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: '#F8FAFD', borderLeftWidth: 3, borderLeftColor: colors.blue + '55' },
   cardActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   cardAction: { flex: 1, height: 40, borderRadius: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: '#EDF4FE' },

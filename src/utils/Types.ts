@@ -69,11 +69,13 @@ export type RootStackParamList = {
   Notifications: undefined
   MyProfile: undefined
   LeadKonnect: undefined
-  CallHistory: undefined
+  CallHistory: { status?: string; startDate?: string; endDate?: string; userId?: string | number; userName?: string } | undefined
   CallDetails: { call: any }
   CreateLead: undefined
   LeadDetails: { lead?: any } | undefined
   DraftApprovals: undefined
+  LeadTasks: { scope?: 'all' | 'mine'; status?: string; startDate?: string; endDate?: string; userId?: string | number } | undefined
+  LeadDashboard: undefined
   EditLead: { lead?: any } | undefined
   OpportunityList: undefined
   Documents: undefined

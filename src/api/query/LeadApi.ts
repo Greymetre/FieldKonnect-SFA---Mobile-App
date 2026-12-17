@@ -44,6 +44,24 @@ export const getOtherTasksApi = (params?: Record<string, any>) =>
 export const changeLeadTaskStatusApi = (taskId: string | number, status: string, remark?: string) =>
   axiosClient.post('api/changeTaskStatus', { task_id: taskId, status, remark });
 
+export type LeadTaskScope = 'all' | 'mine';
+export type LeadTaskTab = 'pending' | 'open' | 'in_progress' | 'completed' | 'overdue' | 'follow_up';
+
+/** Same numbers as the CRM Lead Dashboard; 403 without the lead_dashboard permission. */
+export const getLeadDashboardApi = (params: { from: string; to: string; user_id?: string | number }) =>
+  axiosClient.get('api/lead-dashboard', { params });
+
+export const markLeadDraftSentApi = (draftId: string | number) =>
+  axiosClient.post(`api/lead-drafts/${draftId}/sent`);
+
+/** Lead tasks with the CRM's scopes, status tabs and counts. */
+export const getLeadTaskListApi = (params: { scope: LeadTaskScope; status?: LeadTaskTab; search?: string; user_id?: string | number; start_date?: string; end_date?: string; page?: number; page_size?: number }) =>
+  axiosClient.get('api/lead-task-list', { params });
+
+/** Completes the task with all its open follow-ups and stops new ones. */
+export const closeLeadTaskApi = (taskId: string | number, remark: string) =>
+  axiosClient.post('api/closeTask', { task_id: taskId, remark });
+
 export const changeManagementTaskStatusApi = (taskId: string | number, taskStatus: string, comment: string) =>
   axiosClient.post('api/changeOtherTaskStatus', { task_id: taskId, task_status: taskStatus, comment });
 
@@ -147,11 +165,15 @@ export const saveLeadDraftApi = (payload: {
 export const deleteLeadDraftApi = (draftId: string | number) =>
   axiosClient.post('api/lead-drafts/delete', { draft_id: draftId });
 
-export const getDraftApprovalsApi = (params: { type: 'email' | 'linkedin'; state?: 'pending' | 'changes' | 'approved'; search?: string; page?: number }) =>
+export const getDraftApprovalsApi = (params: { type: 'email' | 'linkedin'; state?: 'pending' | 'changes' | 'approved' | 'rejected'; search?: string; page?: number }) =>
   axiosClient.get('api/draft-approvals', { params });
 
 export const approveLeadDraftApi = (draftId: string | number, note?: string) =>
   axiosClient.post('api/draft-approvals/approve', { draft_id: draftId, note });
+
+/** Final: the draft is locked and the agent sees the reason. */
+export const rejectLeadDraftApi = (draftId: string | number, reason: string) =>
+  axiosClient.post('api/draft-approvals/reject', { draft_id: draftId, reason });
 
 /** Approver asks for changes: the draft goes back to the agent with this feedback. */
 export const sendDraftFeedbackApi = (draftId: string | number, feedback: string) =>
